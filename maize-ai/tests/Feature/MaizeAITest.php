@@ -42,7 +42,11 @@ class MaizeAITest extends TestCase
                 ])
                 ->push([
                     'candidates' => [
-                        ['content' => ['parts' => [['text' => 'In Dodoma, choose drought-tolerant varieties.']]]],
+                        ['content' => ['parts' => [
+                            ['thought' => true, 'text' => 'Internal reasoning...'],
+                            ['text' => 'In Dodoma, '],
+                            ['text' => 'choose drought-tolerant varieties.'],
+                        ]]],
                     ],
                 ]),
         ]);
@@ -78,10 +82,11 @@ class MaizeAITest extends TestCase
         Http::assertSent(function (Request $request) {
             $body = $request->data();
 
-            return str_ends_with($request->url(), '/gemini-2.5-flash:generateContent')
+            return str_ends_with($request->url(), '/' . config('services.gemini.model') . ':generateContent')
                 && ! str_contains($request->url(), 'fake-test-key')
                 && $request->hasHeader('x-goog-api-key', 'fake-test-key')
                 && isset($body['system_instruction']['parts'][0]['text'])
+                && ($body['generationConfig']['maxOutputTokens'] ?? null) === 2048
                 && count($body['contents']) === 3
                 && $body['contents'][0]['role'] === 'user'
                 && $body['contents'][1]['role'] === 'model'
