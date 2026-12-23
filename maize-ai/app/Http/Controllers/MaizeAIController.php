@@ -109,11 +109,7 @@ PROMPT;
             'maxOutputTokens' => 2048,
         ];
 
-        if (str_starts_with($model, 'gemini-2.5-flash')) {
-            $generationConfig['thinkingConfig'] = [
-                'thinkingBudget' => 0,
-            ];
-        } elseif (str_starts_with($model, 'gemini-3')) {
+        if (str_starts_with($model, 'gemini-3')) {
             $generationConfig['thinkingConfig'] = [
                 'thinkingLevel' => 'MINIMAL',
             ];
