@@ -71,7 +71,7 @@ PROMPT;
         $question = trim($validated['question']);
 
         $apiKey = config('services.gemini.key');
-        $model = config('services.gemini.model', 'gemini-2.5-flash');
+        $model = config('services.gemini.model', 'gemini-3.5-flash-lite');
         $baseUrl = rtrim((string) config('services.gemini.url'), '/');
 
         if (empty($apiKey)) {
@@ -111,6 +111,7 @@ PROMPT;
                 ->connectTimeout(15)
                 ->acceptJson()
                 ->withHeaders(['x-goog-api-key' => $apiKey])
+                ->when(app()->environment('local'), fn ($http) => $http->withoutVerifying())
                 ->post("{$baseUrl}/{$model}:generateContent", [
                     'system_instruction' => [
                         'parts' => [
