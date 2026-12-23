@@ -104,6 +104,21 @@ PROMPT;
 
         $contents = $this->buildContents($history);
 
+        $generationConfig = [
+            'temperature' => 0.4,
+            'maxOutputTokens' => 2048,
+        ];
+
+        if (str_starts_with($model, 'gemini-2.5-flash')) {
+            $generationConfig['thinkingConfig'] = [
+                'thinkingBudget' => 0,
+            ];
+        } elseif (str_starts_with($model, 'gemini-3')) {
+            $generationConfig['thinkingConfig'] = [
+                'thinkingLevel' => 'MINIMAL',
+            ];
+        }
+
         try {
             // The API key is sent as a header (not a query string) so it never
             // appears in URLs, logs or exception messages.
@@ -119,9 +134,7 @@ PROMPT;
                         ],
                     ],
                     'contents' => $contents,
-                    'generationConfig' => [
-                        'temperature' => 0.4,
-                    ],
+                    'generationConfig' => $generationConfig,
                 ]);
         } catch (ConnectionException $e) {
             Log::error('Maize AI: could not connect to Gemini API.', [
@@ -156,7 +169,11 @@ PROMPT;
         }
 
         $data = $response->json();
-        $answer = trim((string) data_get($data, 'candidates.0.content.parts.0.text', ''));
+        $parts = data_get($data, 'candidates.0.content.parts', []);
+        $answer = trim(collect(is_array($parts) ? $parts : [])
+            ->reject(fn ($part) => ! is_array($part) || ! empty($part['thought']))
+            ->map(fn ($part) => (string) ($part['text'] ?? ''))
+            ->implode(''));
 
         if ($answer === '') {
             Log::warning('Maize AI: Gemini returned no text.', [
