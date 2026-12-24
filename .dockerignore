@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+maize-ai/.env
+maize-ai/.env.*
+maize-ai/node_modules
+maize-ai/vendor
+maize-ai/storage/logs/*.log
+maize-ai/tests
+node_modules
+vendor
+storage/logs/*.log
+tests
