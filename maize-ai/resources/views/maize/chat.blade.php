@@ -25,6 +25,7 @@
             --mint-50: #f0fdf4;
             --ink: #10251a;
             --ink-soft: #3f5a49;
+            --sidebar-w: 272px;
             --radius-lg: 26px;
             --content-width: 760px;
             --ease: cubic-bezier(.22, .8, .24, 1);
@@ -76,10 +77,216 @@
                     mask-image: linear-gradient(180deg, #000 0%, #000 55%, transparent 100%);
         }
 
+        /* ---------- Shell & Sidebar ---------- */
+        .shell {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            height: 100vh;
+            height: 100dvh;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .sidebar {
+            width: var(--sidebar-w);
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding: 16px 12px;
+            background: rgba(3, 30, 15, .82);
+            border-right: 1px solid rgba(187, 247, 208, .14);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            color: #f0fdf4;
+            transition: margin-left .3s var(--ease), transform .3s var(--ease);
+            z-index: 30;
+        }
+
+        body.sidebar-collapsed .sidebar {
+            margin-left: calc(-1 * var(--sidebar-w));
+        }
+
+        .sidebar-top {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .sidebar-new-chat {
+            flex: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 11px 14px;
+            border-radius: 12px;
+            border: 1px solid rgba(187, 247, 208, .24);
+            background: linear-gradient(180deg, var(--emerald), var(--green-800));
+            color: #fff;
+            font: 600 .9rem/1 var(--font-sans);
+            cursor: pointer;
+            box-shadow: 0 8px 20px -6px rgba(5, 46, 22, .55);
+            transition: filter .2s, transform .15s, border-color .2s;
+        }
+
+        .sidebar-new-chat:hover { filter: brightness(1.08); border-color: rgba(187, 247, 208, .42); }
+        .sidebar-new-chat:active { transform: scale(.98); }
+        .sidebar-new-chat:focus-visible { outline: 2px solid var(--mint-200); outline-offset: 2px; }
+
+        .icon-btn {
+            width: 36px;
+            height: 36px;
+            flex-shrink: 0;
+            display: grid;
+            place-items: center;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, .18);
+            background: rgba(255, 255, 255, .07);
+            color: #f0fdf4;
+            cursor: pointer;
+            transition: background .2s, border-color .2s, transform .15s;
+        }
+
+        .icon-btn svg { width: 18px; height: 18px; }
+        .icon-btn:hover { background: rgba(255, 255, 255, .15); border-color: rgba(255, 255, 255, .32); }
+        .icon-btn:active { transform: scale(.95); }
+        .icon-btn:focus-visible { outline: 2px solid var(--mint-200); outline-offset: 2px; }
+
+        .sidebar-label {
+            padding: 4px 10px 0;
+            font-size: .72rem;
+            font-weight: 600;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+            color: rgba(187, 247, 208, .66);
+        }
+
+        .history-list {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            padding-right: 2px;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(187, 247, 208, .28) transparent;
+        }
+
+        .history-item {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            transition: background .18s, border-color .18s;
+        }
+
+        .history-item:hover {
+            background: rgba(255, 255, 255, .08);
+        }
+
+        .history-item.is-active {
+            background: rgba(34, 197, 94, .2);
+            border-color: rgba(187, 247, 208, .3);
+        }
+
+        .history-select {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 9px 10px;
+            border: 0;
+            background: transparent;
+            color: rgba(240, 253, 244, .92);
+            font: 500 .86rem/1.3 var(--font-sans);
+            text-align: left;
+            cursor: pointer;
+            border-radius: 8px;
+        }
+
+        .history-select:focus-visible { outline: 2px solid var(--mint-200); outline-offset: -2px; }
+
+        .history-select svg {
+            width: 15px;
+            height: 15px;
+            flex-shrink: 0;
+            color: rgba(187, 247, 208, .72);
+        }
+
+        .history-item.is-active .history-select {
+            color: #fff;
+            font-weight: 600;
+        }
+
+        .history-title {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .history-delete {
+            width: 28px;
+            height: 28px;
+            flex-shrink: 0;
+            display: grid;
+            place-items: center;
+            border: 0;
+            border-radius: 7px;
+            background: transparent;
+            color: rgba(240, 253, 244, .58);
+            cursor: pointer;
+            opacity: 0;
+            transition: opacity .18s, background .18s, color .18s;
+        }
+
+        .history-item:hover .history-delete,
+        .history-item:focus-within .history-delete,
+        .history-item.is-active .history-delete {
+            opacity: 1;
+        }
+
+        .history-delete:hover {
+            background: rgba(239, 68, 68, .22);
+            color: #fecaca;
+        }
+
+        .history-delete svg { width: 14px; height: 14px; }
+
+        .history-empty {
+            margin: 8px 10px;
+            padding: 12px;
+            border-radius: 10px;
+            border: 1px dashed rgba(187, 247, 208, .22);
+            color: rgba(240, 253, 244, .65);
+            font-size: .82rem;
+            line-height: 1.45;
+            text-align: center;
+        }
+
+        .sidebar-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 25;
+            background: rgba(3, 20, 10, .55);
+            backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
+        }
+
         /* ---------- Layout ---------- */
         .app {
             position: relative;
             z-index: 1;
+            flex: 1;
+            min-width: 0;
             display: flex;
             flex-direction: column;
             height: 100vh;
@@ -90,9 +297,16 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 16px;
-            padding: 20px clamp(16px, 4vw, 40px);
+            gap: 12px;
+            padding: 18px clamp(14px, 3vw, 32px);
             flex-shrink: 0;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
         }
 
         .brand {
@@ -104,6 +318,7 @@
             font-weight: 600;
             font-size: 1.05rem;
             letter-spacing: -.01em;
+            white-space: nowrap;
         }
 
         .brand svg { width: 30px; height: 30px; flex-shrink: 0; }
@@ -423,8 +638,30 @@
             40% { opacity: 1; transform: translateY(-3px); }
         }
 
+        @media (hover: none) {
+            .history-delete { opacity: .65; }
+        }
+
+        @media (max-width: 859px) {
+            .sidebar {
+                position: fixed;
+                inset: 0 auto 0 0;
+                transform: translateX(-100%);
+                margin-left: 0 !important;
+                box-shadow: 0 20px 60px rgba(0, 0, 0, .45);
+            }
+
+            body.sidebar-open .sidebar {
+                transform: translateX(0);
+            }
+
+            body.sidebar-open .sidebar-backdrop {
+                display: block;
+            }
+        }
+
         @media (max-width: 560px) {
-            .header { padding-top: 16px; padding-bottom: 16px; }
+            .header { padding-top: 14px; padding-bottom: 14px; }
             .brand { font-size: .95rem; }
             .bubble { max-width: 88%; }
             .avatar { display: none; }
@@ -444,56 +681,84 @@
     <div class="bg" aria-hidden="true"></div>
     <canvas id="particles" aria-hidden="true"></canvas>
 
-    <div class="app">
-        <header class="header">
-            <a href="{{ request()->getBaseUrl() ?: '/' }}" class="brand" aria-label="Tanzania Maize AI home">
-                <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-                    <path d="M16 4.5c4.2 3 5.8 7.2 5.8 11.8S19.8 24.8 16 27c-3.8-2.2-5.8-6.1-5.8-10.7S11.8 7.5 16 4.5z" fill="#facc15"/>
-                    <path d="M16 6.5v19M13 10.5c2 .8 4 .8 6 0M12.4 14.5c2.4.9 4.8.9 7.2 0M12.4 18.5c2.4.9 4.8.9 7.2 0M13 22.3c2 .8 4 .8 6 0" stroke="#ca8a04" stroke-width="1" stroke-linecap="round"/>
-                    <path d="M16 27.5c-5.4-.9-9.4-5.1-10.5-10.6 3.6 1.5 7.2 4.9 10.5 10.6z" fill="#4ade80"/>
-                    <path d="M16 27.5c5.4-.9 9.4-5.1 10.5-10.6-3.6 1.5-7.2 4.9-10.5 10.6z" fill="#22c55e"/>
-                </svg>
-                <span>Tanzania Maize AI</span>
-            </a>
+    <div class="shell">
+        <aside class="sidebar" id="sidebar" aria-label="Chat history sidebar">
+            <div class="sidebar-top">
+                <button type="button" class="sidebar-new-chat" id="sidebarNewChat">
+                    <span aria-hidden="true">+</span> New Chat
+                </button>
+                <button type="button" class="icon-btn" id="sidebarClose" aria-label="Close sidebar" title="Close sidebar">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M15 18l-6-6 6-6"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="sidebar-label">Your Chats</div>
+            <nav class="history-list" id="historyList" aria-label="Saved conversations"></nav>
+        </aside>
 
-            <button type="button" class="new-chat" id="newChat">
-                <span aria-hidden="true">+</span> New Chat
-            </button>
-        </header>
+        <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
 
-        <main class="stage">
-            <section class="hero" id="hero">
-                <h1>
-                    <span class="line">Maize farming,</span>
-                    <span class="line"><em>powered by AI</em></span>
-                </h1>
-                <p>Ask about maize varieties, planting seasons, pests, soils, and storage across Tanzania.</p>
-            </section>
-
-            <section class="thread" id="thread" aria-live="polite" aria-label="Conversation">
-                <div class="thread-inner" id="threadInner"></div>
-            </section>
-
-            <div class="composer-wrap">
-                <form class="composer" id="composer" novalidate>
-                    <label for="question" class="sr-only">Ask your maize farming question</label>
-                    <textarea
-                        id="question"
-                        name="question"
-                        rows="1"
-                        maxlength="5000"
-                        placeholder="Ask your maize farming question..."
-                        autocomplete="off"
-                    ></textarea>
-                    <button type="submit" class="send" id="sendBtn" aria-label="Send question" disabled>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M12 19V5M5 12l7-7 7 7"/>
+        <div class="app">
+            <header class="header">
+                <div class="header-left">
+                    <button type="button" class="icon-btn" id="sidebarToggle" aria-label="Toggle chat history" aria-controls="sidebar" aria-expanded="true" title="Chat history">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="16" rx="2"/>
+                            <path d="M9 4v16"/>
                         </svg>
                     </button>
-                </form>
-                <p class="disclaimer">AI advice can be wrong. Confirm important decisions with your local extension officer.</p>
-            </div>
-        </main>
+
+                    <a href="{{ request()->getBaseUrl() ?: '/' }}" class="brand" aria-label="Tanzania Maize AI home">
+                        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                            <path d="M16 4.5c4.2 3 5.8 7.2 5.8 11.8S19.8 24.8 16 27c-3.8-2.2-5.8-6.1-5.8-10.7S11.8 7.5 16 4.5z" fill="#facc15"/>
+                            <path d="M16 6.5v19M13 10.5c2 .8 4 .8 6 0M12.4 14.5c2.4.9 4.8.9 7.2 0M12.4 18.5c2.4.9 4.8.9 7.2 0M13 22.3c2 .8 4 .8 6 0" stroke="#ca8a04" stroke-width="1" stroke-linecap="round"/>
+                            <path d="M16 27.5c-5.4-.9-9.4-5.1-10.5-10.6 3.6 1.5 7.2 4.9 10.5 10.6z" fill="#4ade80"/>
+                            <path d="M16 27.5c5.4-.9 9.4-5.1 10.5-10.6-3.6 1.5-7.2 4.9-10.5 10.6z" fill="#22c55e"/>
+                        </svg>
+                        <span>Tanzania Maize AI</span>
+                    </a>
+                </div>
+
+                <button type="button" class="new-chat" id="newChat">
+                    <span aria-hidden="true">+</span> New Chat
+                </button>
+            </header>
+
+            <main class="stage">
+                <section class="hero" id="hero">
+                    <h1>
+                        <span class="line">Maize farming,</span>
+                        <span class="line"><em>powered by AI</em></span>
+                    </h1>
+                    <p>Ask about maize varieties, planting seasons, pests, soils, and storage across Tanzania.</p>
+                </section>
+
+                <section class="thread" id="thread" aria-live="polite" aria-label="Conversation">
+                    <div class="thread-inner" id="threadInner"></div>
+                </section>
+
+                <div class="composer-wrap">
+                    <form class="composer" id="composer" novalidate>
+                        <label for="question" class="sr-only">Ask your maize farming question</label>
+                        <textarea
+                            id="question"
+                            name="question"
+                            rows="1"
+                            maxlength="5000"
+                            placeholder="Ask your maize farming question..."
+                            autocomplete="off"
+                        ></textarea>
+                        <button type="submit" class="send" id="sendBtn" aria-label="Send question" disabled>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 19V5M5 12l7-7 7 7"/>
+                            </svg>
+                        </button>
+                    </form>
+                    <p class="disclaimer">AI advice can be wrong. Confirm important decisions with your local extension officer.</p>
+                </div>
+            </main>
+        </div>
     </div>
 
     <template id="assistantAvatar">
@@ -513,11 +778,13 @@
         const LEGACY_STORAGE_KEY = 'maize_ai_conversation_uuid';
         const BASE_PATH = @json(request()->getBaseUrl());
         const ASK_URL = `${BASE_PATH}/api/maize/ask`;
+        const CONVERSATIONS_URL = `${BASE_PATH}/api/maize/conversations`;
         const HISTORY_URL = `${BASE_PATH}/api/maize/history`;
         const NEW_CHAT_URL = `${BASE_PATH}/api/maize/new`;
         const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         const REQUEST_TIMEOUT_MS = 100000;
         const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const MOBILE_MQ = window.matchMedia('(max-width: 859px)');
 
         const body = document.body;
         const thread = document.getElementById('thread');
@@ -526,13 +793,19 @@
         const input = document.getElementById('question');
         const sendBtn = document.getElementById('sendBtn');
         const newChatBtn = document.getElementById('newChat');
+        const sidebarNewChatBtn = document.getElementById('sidebarNewChat');
+        const sidebarToggleBtn = document.getElementById('sidebarToggle');
+        const sidebarCloseBtn = document.getElementById('sidebarClose');
+        const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+        const historyList = document.getElementById('historyList');
         const avatarTpl = document.getElementById('assistantAvatar');
 
         let pending = false;
-        let generation = 0;     // bumps on "New Chat" so stale responses are ignored
+        let generation = 0;     // bumps on "New Chat" / switch so stale responses are ignored
         let controller = null;  // AbortController for the in-flight request
 
         let activeUuid = @json($activeConversationUuid ?? null);
+        let conversations = @json($conversations ?? []);
         let forceNewChat = false;
 
         // Remove any legacy localStorage UUID from older versions so old chats never auto-load.
@@ -655,6 +928,98 @@
             return row;
         }
 
+        /* ---------- Sidebar ---------- */
+        function truncateTitle(text) {
+            const clean = String(text || '').trim().replace(/\s+/g, ' ');
+            if (!clean) return 'New conversation';
+            return clean.length > 35 ? clean.slice(0, 35).trimEnd() + '...' : clean;
+        }
+
+        function updateSidebarAria() {
+            const isOpen = MOBILE_MQ.matches
+                ? body.classList.contains('sidebar-open')
+                : !body.classList.contains('sidebar-collapsed');
+            sidebarToggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        }
+
+        function toggleSidebar() {
+            if (MOBILE_MQ.matches) {
+                body.classList.toggle('sidebar-open');
+            } else {
+                body.classList.toggle('sidebar-collapsed');
+            }
+            updateSidebarAria();
+        }
+
+        function closeMobileSidebar() {
+            if (MOBILE_MQ.matches) {
+                body.classList.remove('sidebar-open');
+                updateSidebarAria();
+            }
+        }
+
+        function closeSidebarFromButton() {
+            if (MOBILE_MQ.matches) {
+                body.classList.remove('sidebar-open');
+            } else {
+                body.classList.add('sidebar-collapsed');
+            }
+            updateSidebarAria();
+        }
+
+        function renderSidebar() {
+            historyList.replaceChildren();
+
+            if (!Array.isArray(conversations) || conversations.length === 0) {
+                const empty = document.createElement('p');
+                empty.className = 'history-empty';
+                empty.textContent = 'No saved chats on this device yet.';
+                historyList.appendChild(empty);
+                return;
+            }
+
+            for (const item of conversations) {
+                if (!item || !item.uuid) continue;
+
+                const row = document.createElement('div');
+                row.className = 'history-item' + (item.uuid === activeUuid ? ' is-active' : '');
+
+                const selectBtn = document.createElement('button');
+                selectBtn.type = 'button';
+                selectBtn.className = 'history-select';
+                selectBtn.title = item.title || 'Conversation';
+                selectBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+                const label = document.createElement('span');
+                label.className = 'history-title';
+                label.textContent = item.title || 'New conversation';
+                selectBtn.appendChild(label);
+                selectBtn.addEventListener('click', () => selectConversation(item.uuid));
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'history-delete';
+                delBtn.title = 'Delete chat';
+                delBtn.setAttribute('aria-label', `Delete chat: ${item.title || 'conversation'}`);
+                delBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
+                delBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    deleteConversation(item.uuid);
+                });
+
+                row.append(selectBtn, delBtn);
+                historyList.appendChild(row);
+            }
+        }
+
+        function upsertSidebarConversation(uuid, title) {
+            if (!uuid || !UUID_RE.test(uuid)) return;
+            conversations = [
+                { uuid, title: title || 'New conversation' },
+                ...conversations.filter((c) => c.uuid !== uuid),
+            ];
+            renderSidebar();
+        }
+
         /* ---------- View state ---------- */
         function setChatView(on) {
             body.classList.toggle('is-chat', on);
@@ -770,6 +1135,10 @@
 
                 if (data && typeof data.conversation_uuid === 'string' && UUID_RE.test(data.conversation_uuid)) {
                     activeUuid = data.conversation_uuid;
+                    upsertSidebarConversation(
+                        data.conversation_uuid,
+                        data.conversation_title || truncateTitle(question)
+                    );
                 }
 
                 thinking.remove();
@@ -798,10 +1167,10 @@
             }
         }
 
-        async function loadHistory() {
-            const uuid = activeUuid;
+        async function loadHistory(targetUuid = activeUuid) {
+            const uuid = targetUuid;
             if (!uuid) return;
-            if (!UUID_RE.test(uuid)) { activeUuid = null; return; }
+            if (!UUID_RE.test(uuid)) { activeUuid = null; renderSidebar(); return; }
 
             const gen = generation;
             pending = true;
@@ -810,12 +1179,14 @@
             const loading = addThinking('Loading your conversation...');
 
             try {
-                const { res, data } = await request(`${HISTORY_URL}/${encodeURIComponent(uuid)}`);
+                const { res, data } = await request(`${CONVERSATIONS_URL}/${encodeURIComponent(uuid)}`);
                 if (gen !== generation) return;
                 loading.remove();
 
                 if (res.status === 404) {
                     activeUuid = null;
+                    conversations = conversations.filter((c) => c.uuid !== uuid);
+                    renderSidebar();
                     setChatView(false);
                     return;
                 }
@@ -849,11 +1220,60 @@
             }
         }
 
+        function selectConversation(uuid) {
+            if (!uuid || !UUID_RE.test(uuid)) return;
+            if (uuid === activeUuid && body.classList.contains('is-chat') && !forceNewChat) {
+                closeMobileSidebar();
+                return;
+            }
+
+            generation++;
+            if (controller) { controller.abort(); controller = null; }
+            activeUuid = uuid;
+            forceNewChat = false;
+            renderSidebar();
+            closeMobileSidebar();
+            threadInner.replaceChildren();
+            loadHistory(uuid);
+        }
+
+        async function deleteConversation(uuid) {
+            if (!uuid || !UUID_RE.test(uuid)) return;
+
+            try {
+                const res = await fetch(`${CONVERSATIONS_URL}/${encodeURIComponent(uuid)}`, {
+                    method: 'DELETE',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        ...(CSRF_TOKEN ? { 'X-CSRF-TOKEN': CSRF_TOKEN } : {}),
+                    },
+                });
+                if (!res.ok && res.status !== 404) return;
+
+                conversations = conversations.filter((c) => c.uuid !== uuid);
+                if (activeUuid === uuid) {
+                    generation++;
+                    if (controller) { controller.abort(); controller = null; }
+                    activeUuid = null;
+                    forceNewChat = true;
+                    pending = false;
+                    setInput('');
+                    setChatView(false);
+                    threadInner.replaceChildren();
+                }
+                renderSidebar();
+            } catch {}
+        }
+
         function newChat() {
             generation++;
             if (controller) { controller.abort(); controller = null; }
             activeUuid = null;
             forceNewChat = true;
+            renderSidebar();
+            closeMobileSidebar();
             fetch(NEW_CHAT_URL, {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -898,7 +1318,22 @@
 
         input.addEventListener('input', () => { autosize(); updateSendState(); });
         newChatBtn.addEventListener('click', newChat);
+        sidebarNewChatBtn.addEventListener('click', newChat);
+        sidebarToggleBtn.addEventListener('click', toggleSidebar);
+        sidebarCloseBtn.addEventListener('click', closeSidebarFromButton);
+        sidebarBackdrop.addEventListener('click', closeMobileSidebar);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && body.classList.contains('sidebar-open')) {
+                closeMobileSidebar();
+            }
+        });
+        MOBILE_MQ.addEventListener('change', () => {
+            if (!MOBILE_MQ.matches) body.classList.remove('sidebar-open');
+            updateSidebarAria();
+        });
 
+        updateSidebarAria();
+        renderSidebar();
         loadHistory();
         input.focus({ preventScroll: true });
     })();

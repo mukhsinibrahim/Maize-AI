@@ -8,6 +8,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -26,17 +27,40 @@ class MaizeAIController extends Controller
     private const SESSION_CONVERSATION_KEY = 'maize_ai_conversation_id';
 
     /**
-     * Render the chat page scoped to the visitor's browser session.
+     * Long-lived HttpOnly cookie (and session key) identifying each browser/device.
+     */
+    public const CLIENT_TOKEN_COOKIE = 'maize_client_token';
+
+    /**
+     * Render the chat page scoped to the visitor's browser/device.
      */
     public function index(Request $request): Response
     {
-        $conversation = $this->getSessionConversation($request);
+        $clientToken = $this->resolveClientToken($request);
+        $activeConversation = $this->getActiveConversation($request, $clientToken);
+        $conversations = $this->getClientConversations($clientToken);
 
         return response()
             ->view('maize.chat', [
-                'activeConversationUuid' => $conversation?->uuid,
+                'activeConversationUuid' => $activeConversation?->uuid,
+                'conversations' => $conversations,
             ])
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+    }
+
+    /**
+     * List saved conversations belonging to the current browser/device.
+     */
+    public function conversations(Request $request): JsonResponse
+    {
+        $clientToken = $this->resolveClientToken($request);
+        $activeConversation = $this->getActiveConversation($request, $clientToken);
+
+        return response()->json([
+            'success' => true,
+            'active_conversation_uuid' => $activeConversation?->uuid,
+            'conversations' => $this->getClientConversations($clientToken),
+        ]);
     }
 
     /**
@@ -44,11 +68,43 @@ class MaizeAIController extends Controller
      */
     public function newChat(Request $request): JsonResponse
     {
+        $this->resolveClientToken($request);
         $request->session()->forget(self::SESSION_CONVERSATION_KEY);
 
         return response()->json([
             'success' => true,
             'conversation_uuid' => null,
+        ]);
+    }
+
+    /**
+     * Delete a saved conversation belonging to the current browser/device.
+     */
+    public function destroy(Request $request, string $uuid): JsonResponse
+    {
+        $clientToken = $this->resolveClientToken($request);
+
+        $conversation = MaizeConversation::query()
+            ->where('uuid', $uuid)
+            ->where('client_token', $clientToken)
+            ->first();
+
+        if (! $conversation) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Conversation not found.',
+            ], 404);
+        }
+
+        if ((int) $request->session()->get(self::SESSION_CONVERSATION_KEY) === (int) $conversation->id) {
+            $request->session()->forget(self::SESSION_CONVERSATION_KEY);
+        }
+
+        $conversation->delete();
+
+        return response()->json([
+            'success' => true,
+            'deleted_uuid' => $uuid,
         ]);
     }
 
@@ -114,28 +170,34 @@ PROMPT;
             return $this->errorResponse('The AI service is not configured. Please try again later.', 500);
         }
 
+        $clientToken = $this->resolveClientToken($request);
+
         if ($request->boolean('new_chat')) {
             $request->session()->forget(self::SESSION_CONVERSATION_KEY);
         }
 
-        $sessionConversation = $this->getSessionConversation($request);
-
         if (! empty($validated['conversation_uuid'])) {
-            if (! $sessionConversation || $sessionConversation->uuid !== $validated['conversation_uuid']) {
+            $conversation = MaizeConversation::query()
+                ->where('uuid', $validated['conversation_uuid'])
+                ->where('client_token', $clientToken)
+                ->first();
+
+            if (! $conversation) {
                 return response()->json([
-                    'message' => 'This conversation does not belong to your current session.',
+                    'message' => 'This conversation does not belong to your current device.',
                     'errors' => [
-                        'conversation_uuid' => ['This conversation does not belong to your current session.'],
+                        'conversation_uuid' => ['This conversation does not belong to your current device.'],
                     ],
                 ], 422);
             }
 
-            $conversation = $sessionConversation;
-        } elseif ($sessionConversation) {
-            $conversation = $sessionConversation;
+            $request->session()->put(self::SESSION_CONVERSATION_KEY, $conversation->id);
+        } elseif ($activeConversation = $this->getActiveConversation($request, $clientToken)) {
+            $conversation = $activeConversation;
         } else {
             $conversation = MaizeConversation::create([
                 'uuid' => (string) Str::uuid(),
+                'client_token' => $clientToken,
                 'title' => Str::limit($question, 80, '...'),
             ]);
 
@@ -246,37 +308,43 @@ PROMPT;
         return response()->json([
             'success' => true,
             'conversation_uuid' => $conversation->uuid,
+            'conversation_title' => $this->formatSidebarTitle($conversation, $question),
             'question' => $question,
             'answer' => $answer,
         ]);
     }
 
     /**
-     * Return the full message history of the visitor's active session conversation.
+     * Return the full message history of a conversation owned by this browser/device.
      */
     public function history(Request $request, ?string $uuid = null): JsonResponse
     {
-        $sessionConversation = $this->getSessionConversation($request);
+        $clientToken = $this->resolveClientToken($request);
 
         if ($uuid !== null) {
-            if (! $sessionConversation || $sessionConversation->uuid !== $uuid) {
+            $conversation = MaizeConversation::query()
+                ->where('uuid', $uuid)
+                ->where('client_token', $clientToken)
+                ->first();
+
+            if (! $conversation) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Conversation not found.',
                 ], 404);
             }
 
-            $conversation = $sessionConversation;
+            $request->session()->put(self::SESSION_CONVERSATION_KEY, $conversation->id);
         } else {
-            if (! $sessionConversation) {
+            $conversation = $this->getActiveConversation($request, $clientToken);
+
+            if (! $conversation) {
                 return response()->json([
                     'success' => true,
                     'conversation_uuid' => null,
                     'messages' => [],
                 ]);
             }
-
-            $conversation = $sessionConversation;
         }
 
         $messages = $conversation->messages()
@@ -286,14 +354,82 @@ PROMPT;
         return response()->json([
             'success' => true,
             'conversation_uuid' => $conversation->uuid,
+            'conversation_title' => $this->formatSidebarTitle($conversation),
             'messages' => $messages,
         ]);
     }
 
     /**
-     * Resolve the active conversation strictly from the current browser session.
+     * Get or generate a persistent per-device UUID stored in an HttpOnly cookie (with session fallback).
      */
-    private function getSessionConversation(Request $request): ?MaizeConversation
+    private function resolveClientToken(Request $request): string
+    {
+        $token = $request->cookie(self::CLIENT_TOKEN_COOKIE);
+
+        if (! is_string($token) || ! Str::isUuid($token)) {
+            $token = $request->session()->get(self::CLIENT_TOKEN_COOKIE);
+        }
+
+        if (! is_string($token) || ! Str::isUuid($token)) {
+            $token = (string) Str::uuid();
+        }
+
+        $request->session()->put(self::CLIENT_TOKEN_COOKIE, $token);
+
+        Cookie::queue(cookie(
+            self::CLIENT_TOKEN_COOKIE,
+            $token,
+            60 * 24 * 365 * 2,
+            config('session.path', '/'),
+            config('session.domain'),
+            config('session.secure') ?? $request->isSecure(),
+            true,
+            false,
+            config('session.same_site', 'lax')
+        ));
+
+        return $token;
+    }
+
+    /**
+     * Trim a conversation title to ~35 characters for display in the sidebar.
+     */
+    private function formatSidebarTitle(MaizeConversation $conversation, ?string $fallbackText = null): string
+    {
+        $raw = trim((string) ($conversation->title ?: $fallbackText ?: ''));
+
+        if ($raw === '' && $conversation->relationLoaded('messages')) {
+            $raw = trim((string) optional($conversation->messages->first())->message);
+        }
+
+        return Str::limit($raw !== '' ? $raw : 'New conversation', 35, '...');
+    }
+
+    /**
+     * Fetch saved conversations belonging only to the given client token, newest first.
+     */
+    private function getClientConversations(string $clientToken): array
+    {
+        return MaizeConversation::query()
+            ->where('client_token', $clientToken)
+            ->with(['messages' => fn ($query) => $query->where('role', 'user')->orderBy('id')->limit(1)])
+            ->orderByDesc('updated_at')
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get()
+            ->map(fn (MaizeConversation $conversation) => [
+                'uuid' => $conversation->uuid,
+                'title' => $this->formatSidebarTitle($conversation),
+                'updated_at' => optional($conversation->updated_at)->toIso8601String(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Resolve the active session conversation if it belongs to this browser/device.
+     */
+    private function getActiveConversation(Request $request, string $clientToken): ?MaizeConversation
     {
         $conversationId = $request->session()->get(self::SESSION_CONVERSATION_KEY);
 
@@ -301,7 +437,10 @@ PROMPT;
             return null;
         }
 
-        $conversation = MaizeConversation::find($conversationId);
+        $conversation = MaizeConversation::query()
+            ->where('id', $conversationId)
+            ->where('client_token', $clientToken)
+            ->first();
 
         if (! $conversation) {
             $request->session()->forget(self::SESSION_CONVERSATION_KEY);

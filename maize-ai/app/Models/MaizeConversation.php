@@ -11,6 +11,7 @@ class MaizeConversation extends Model
 
     protected $fillable = [
         'uuid',
+        'client_token',
         'title',
     ];
 

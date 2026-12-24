@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\MaizeAIController;
+use App\Models\MaizeConversation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -22,7 +24,8 @@ class MaizeAITest extends TestCase
                 ->assertSee('powered by AI')
                 ->assertSee('New Chat')
                 ->assertSee('Ask your maize farming question...')
-                ->assertSee('maize_ai_conversation_uuid')
+                ->assertSee('No saved chats on this device yet.')
+                ->assertCookie(MaizeAIController::CLIENT_TOKEN_COOKIE)
                 ->assertDontSee('Pricing')
                 ->assertDontSee('Book a Demo')
                 ->assertDontSee('Sign Up');
@@ -145,84 +148,97 @@ class MaizeAITest extends TestCase
             ->assertJsonValidationErrors(['conversation_uuid']);
     }
 
-    public function test_conversations_are_isolated_per_browser_session_and_new_chat_resets_session(): void
+    public function test_per_device_sidebar_switching_cookie_persistence_incognito_isolation_and_delete(): void
     {
         config(['services.gemini.key' => 'fake-test-key']);
 
         Http::fake([
             'generativelanguage.googleapis.com/*' => Http::sequence()
-                ->push([
-                    'candidates' => [
-                        ['content' => ['parts' => [['text' => 'Answer for device 1.']]]],
-                    ],
-                ])
-                ->push([
-                    'candidates' => [
-                        ['content' => ['parts' => [['text' => 'Answer for device 2.']]]],
-                    ],
-                ])
-                ->push([
-                    'candidates' => [
-                        ['content' => ['parts' => [['text' => 'Answer after new chat.']]]],
-                    ],
-                ]),
+                ->push(['candidates' => [['content' => ['parts' => [['text' => 'Arusha Masika answer.']]]]]])
+                ->push(['candidates' => [['content' => ['parts' => [['text' => 'Dodoma drought answer.']]]]]])
+                ->push(['candidates' => [['content' => ['parts' => [['text' => 'Follow-up in Arusha.']]]]]]),
         ]);
 
-        // Device 1 starts a conversation.
-        $device1 = $this->postJson('/api/maize/ask', [
-            'question' => 'Best maize variety for Arusha?',
+        // Device 1 starts Conversation 1.
+        $conv1Res = $this->postJson('/api/maize/ask', [
+            'question' => 'Best maize variety for Arusha highlands?',
         ])->assertOk();
 
-        $uuid1 = $device1->json('conversation_uuid');
-        $this->assertDatabaseCount('maize_conversations', 1);
+        $uuid1 = $conv1Res->json('conversation_uuid');
+        $clientToken1 = MaizeConversation::where('uuid', $uuid1)->value('client_token');
+        $this->assertNotEmpty($clientToken1);
 
-        // Simulate a new device / browser with a fresh empty session.
-        $this->app['session']->flush();
-
-        $this->get('/')
-            ->assertOk()
-            ->assertDontSee($uuid1);
-        $this->assertDatabaseCount('maize_conversations', 1);
-
-        // Device 2 cannot read or append to Device 1's conversation.
-        $this->getJson("/api/maize/history/{$uuid1}")
-            ->assertStatus(404)
-            ->assertJson(['success' => false]);
-
-        $this->postJson('/api/maize/ask', [
-            'question' => 'Trying to hijack device 1 conversation',
-            'conversation_uuid' => $uuid1,
-        ])->assertStatus(422)
-            ->assertJsonValidationErrors(['conversation_uuid']);
-
-        // Device 2 starts its own independent conversation.
-        $device2 = $this->postJson('/api/maize/ask', [
-            'question' => 'Planting season in Dodoma?',
-        ])->assertOk();
-
-        $uuid2 = $device2->json('conversation_uuid');
-        $this->assertNotSame($uuid1, $uuid2);
-        $this->assertDatabaseCount('maize_conversations', 2);
-
-        // Clicking "+ New Chat" clears the active session conversation without deleting saved rows.
+        // Device 1 clicks "+ New Chat" and starts Conversation 2.
         $this->postJson('/api/maize/new')
             ->assertOk()
             ->assertJson(['success' => true, 'conversation_uuid' => null]);
 
-        $this->get('/')
-            ->assertOk()
-            ->assertDontSee($uuid2);
-
-        $afterReset = $this->postJson('/api/maize/ask', [
-            'question' => 'How do I dry harvested maize?',
+        $conv2Res = $this->postJson('/api/maize/ask', [
+            'question' => 'Planting season in Dodoma central zone?',
         ])->assertOk();
 
-        $uuid3 = $afterReset->json('conversation_uuid');
-        $this->assertNotSame($uuid1, $uuid3);
-        $this->assertNotSame($uuid2, $uuid3);
+        $uuid2 = $conv2Res->json('conversation_uuid');
+        $this->assertNotSame($uuid1, $uuid2);
+        $this->assertSame($clientToken1, MaizeConversation::where('uuid', $uuid2)->value('client_token'));
 
-        // All conversations and messages remain persisted in the database.
-        $this->assertDatabaseCount('maize_conversations', 3);
-        $this->assertDatabaseCount('maize_messages', 6);
+        // Device 1 lists both conversations newest-first and switches back to Conversation 1.
+        $this->getJson('/api/maize/conversations')
+            ->assertOk()
+            ->assertJsonCount(2, 'conversations')
+            ->assertJsonPath('conversations.0.uuid', $uuid2)
+            ->assertJsonPath('conversations.1.uuid', $uuid1);
+
+        $this->getJson("/api/maize/conversations/{$uuid1}")
+            ->assertOk()
+            ->assertJsonPath('conversation_uuid', $uuid1)
+            ->assertJsonPath('messages.0.message', 'Best maize variety for Arusha highlands?');
+
+        // Follow-up in Conversation 1 appends to Conversation 1 (still owned by Device 1).
+        $this->postJson('/api/maize/ask', [
+            'question' => 'And spacing there?',
+            'conversation_uuid' => $uuid1,
+        ])->assertOk()->assertJsonPath('conversation_uuid', $uuid1);
+
+        // Even after Device 1's Laravel session expires, its HttpOnly client_token cookie restores its sidebar.
+        $this->app['session']->flush();
+        $this->withCookie(MaizeAIController::CLIENT_TOKEN_COOKIE, $clientToken1);
+        $this->get('/')
+            ->assertOk()
+            ->assertSee($uuid1)
+            ->assertSee($uuid2);
+
+        // Incognito window (fresh session, no maize_client_token cookie) sees an empty sidebar.
+        $this->app['session']->flush();
+        $this->defaultCookies = [];
+        $this->unencryptedCookies = [];
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('No saved chats on this device yet.')
+            ->assertDontSee($uuid1)
+            ->assertDontSee($uuid2);
+
+        $this->getJson('/api/maize/conversations')
+            ->assertOk()
+            ->assertJsonCount(0, 'conversations');
+
+        $this->getJson("/api/maize/conversations/{$uuid1}")->assertStatus(404);
+        $this->deleteJson("/api/maize/conversations/{$uuid1}")->assertStatus(404);
+        $this->postJson('/api/maize/ask', [
+            'question' => 'Trying to hijack device 1 chat',
+            'conversation_uuid' => $uuid1,
+        ])->assertStatus(422)->assertJsonValidationErrors(['conversation_uuid']);
+
+        // Device 1 deletes Conversation 1 while keeping Conversation 2 intact.
+        $this->app['session']->flush();
+        $this->withCredentials()
+            ->withCookie(MaizeAIController::CLIENT_TOKEN_COOKIE, $clientToken1)
+            ->deleteJson("/api/maize/conversations/{$uuid1}")
+            ->assertOk()
+            ->assertJson(['success' => true, 'deleted_uuid' => $uuid1]);
+
+        $this->assertDatabaseMissing('maize_conversations', ['uuid' => $uuid1]);
+        $this->assertDatabaseHas('maize_conversations', ['uuid' => $uuid2]);
+        $this->assertDatabaseCount('maize_conversations', 1);
     }
 }
