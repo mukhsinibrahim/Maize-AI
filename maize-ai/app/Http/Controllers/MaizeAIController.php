@@ -7,6 +7,7 @@ use App\Models\MaizeMessage;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -18,6 +19,38 @@ class MaizeAIController extends Controller
      * Number of most recent messages sent to Gemini as conversation context.
      */
     private const HISTORY_LIMIT = 12;
+
+    /**
+     * Session key storing the visitor's active conversation ID.
+     */
+    private const SESSION_CONVERSATION_KEY = 'maize_ai_conversation_id';
+
+    /**
+     * Render the chat page scoped to the visitor's browser session.
+     */
+    public function index(Request $request): Response
+    {
+        $conversation = $this->getSessionConversation($request);
+
+        return response()
+            ->view('maize.chat', [
+                'activeConversationUuid' => $conversation?->uuid,
+            ])
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private');
+    }
+
+    /**
+     * Clear the active conversation from the visitor's session so the next message starts fresh.
+     */
+    public function newChat(Request $request): JsonResponse
+    {
+        $request->session()->forget(self::SESSION_CONVERSATION_KEY);
+
+        return response()->json([
+            'success' => true,
+            'conversation_uuid' => null,
+        ]);
+    }
 
     /**
      * Strict system prompt for the Tanzania Maize AI assistant.
@@ -66,6 +99,7 @@ PROMPT;
         $validated = $request->validate([
             'question' => ['required', 'string', 'min:2', 'max:5000'],
             'conversation_uuid' => ['nullable', 'uuid', 'exists:maize_conversations,uuid'],
+            'new_chat' => ['nullable', 'boolean'],
         ]);
 
         $question = trim($validated['question']);
@@ -80,13 +114,33 @@ PROMPT;
             return $this->errorResponse('The AI service is not configured. Please try again later.', 500);
         }
 
-        // Find the existing conversation or start a new one.
-        $conversation = ! empty($validated['conversation_uuid'])
-            ? MaizeConversation::where('uuid', $validated['conversation_uuid'])->firstOrFail()
-            : MaizeConversation::create([
+        if ($request->boolean('new_chat')) {
+            $request->session()->forget(self::SESSION_CONVERSATION_KEY);
+        }
+
+        $sessionConversation = $this->getSessionConversation($request);
+
+        if (! empty($validated['conversation_uuid'])) {
+            if (! $sessionConversation || $sessionConversation->uuid !== $validated['conversation_uuid']) {
+                return response()->json([
+                    'message' => 'This conversation does not belong to your current session.',
+                    'errors' => [
+                        'conversation_uuid' => ['This conversation does not belong to your current session.'],
+                    ],
+                ], 422);
+            }
+
+            $conversation = $sessionConversation;
+        } elseif ($sessionConversation) {
+            $conversation = $sessionConversation;
+        } else {
+            $conversation = MaizeConversation::create([
                 'uuid' => (string) Str::uuid(),
                 'title' => Str::limit($question, 80, '...'),
             ]);
+
+            $request->session()->put(self::SESSION_CONVERSATION_KEY, $conversation->id);
+        }
 
         // Save the user's message.
         $conversation->messages()->create([
@@ -198,17 +252,31 @@ PROMPT;
     }
 
     /**
-     * Return the full message history of a conversation.
+     * Return the full message history of the visitor's active session conversation.
      */
-    public function history(string $uuid): JsonResponse
+    public function history(Request $request, ?string $uuid = null): JsonResponse
     {
-        $conversation = MaizeConversation::where('uuid', $uuid)->first();
+        $sessionConversation = $this->getSessionConversation($request);
 
-        if (! $conversation) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Conversation not found.',
-            ], 404);
+        if ($uuid !== null) {
+            if (! $sessionConversation || $sessionConversation->uuid !== $uuid) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Conversation not found.',
+                ], 404);
+            }
+
+            $conversation = $sessionConversation;
+        } else {
+            if (! $sessionConversation) {
+                return response()->json([
+                    'success' => true,
+                    'conversation_uuid' => null,
+                    'messages' => [],
+                ]);
+            }
+
+            $conversation = $sessionConversation;
         }
 
         $messages = $conversation->messages()
@@ -220,6 +288,28 @@ PROMPT;
             'conversation_uuid' => $conversation->uuid,
             'messages' => $messages,
         ]);
+    }
+
+    /**
+     * Resolve the active conversation strictly from the current browser session.
+     */
+    private function getSessionConversation(Request $request): ?MaizeConversation
+    {
+        $conversationId = $request->session()->get(self::SESSION_CONVERSATION_KEY);
+
+        if (! $conversationId) {
+            return null;
+        }
+
+        $conversation = MaizeConversation::find($conversationId);
+
+        if (! $conversation) {
+            $request->session()->forget(self::SESSION_CONVERSATION_KEY);
+
+            return null;
+        }
+
+        return $conversation;
     }
 
     /**

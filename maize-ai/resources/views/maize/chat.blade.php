@@ -510,10 +510,12 @@
     (() => {
         'use strict';
 
-        const STORAGE_KEY = 'maize_ai_conversation_uuid';
+        const LEGACY_STORAGE_KEY = 'maize_ai_conversation_uuid';
         const BASE_PATH = @json(request()->getBaseUrl());
         const ASK_URL = `${BASE_PATH}/api/maize/ask`;
         const HISTORY_URL = `${BASE_PATH}/api/maize/history`;
+        const NEW_CHAT_URL = `${BASE_PATH}/api/maize/new`;
+        const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
         const REQUEST_TIMEOUT_MS = 100000;
         const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -530,12 +532,11 @@
         let generation = 0;     // bumps on "New Chat" so stale responses are ignored
         let controller = null;  // AbortController for the in-flight request
 
-        /* ---------- Storage (safe if localStorage is unavailable) ---------- */
-        const store = {
-            get() { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } },
-            set(v) { try { localStorage.setItem(STORAGE_KEY, v); } catch {} },
-            clear() { try { localStorage.removeItem(STORAGE_KEY); } catch {} },
-        };
+        let activeUuid = @json($activeConversationUuid ?? null);
+        let forceNewChat = false;
+
+        // Remove any legacy localStorage UUID from older versions so old chats never auto-load.
+        try { localStorage.removeItem(LEGACY_STORAGE_KEY); } catch {}
 
         /* ---------- Rendering helpers ---------- */
         function escapeHtml(str) {
@@ -681,10 +682,12 @@
             try {
                 const res = await fetch(url, {
                     ...options,
+                    credentials: 'same-origin',
                     signal: controller.signal,
                     headers: {
                         'Accept': 'application/json',
                         'X-Requested-With': 'XMLHttpRequest',
+                        ...(CSRF_TOKEN ? { 'X-CSRF-TOKEN': CSRF_TOKEN } : {}),
                         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
                         ...(options.headers || {}),
                     },
@@ -697,10 +700,14 @@
             }
         }
 
-        function postAsk(question, uuid) {
+        function postAsk(question, uuid, isNewChat = false) {
             return request(ASK_URL, {
                 method: 'POST',
-                body: JSON.stringify({ question, conversation_uuid: uuid || null }),
+                body: JSON.stringify({
+                    question,
+                    conversation_uuid: uuid || null,
+                    new_chat: Boolean(isNewChat),
+                }),
             });
         }
 
@@ -748,19 +755,21 @@
             const thinking = addThinking();
 
             try {
-                let uuid = store.get();
-                let { res, data } = await postAsk(question, uuid);
+                const startFresh = forceNewChat;
+                forceNewChat = false;
+                let uuid = startFresh ? null : activeUuid;
+                let { res, data } = await postAsk(question, uuid, startFresh);
                 if (gen !== generation) return;
 
                 // Saved conversation no longer exists on the server: start fresh and retry once.
                 if (res.status === 422 && data && data.errors && data.errors.conversation_uuid && uuid) {
-                    store.clear();
-                    ({ res, data } = await postAsk(question, null));
+                    activeUuid = null;
+                    ({ res, data } = await postAsk(question, null, true));
                     if (gen !== generation) return;
                 }
 
                 if (data && typeof data.conversation_uuid === 'string' && UUID_RE.test(data.conversation_uuid)) {
-                    store.set(data.conversation_uuid);
+                    activeUuid = data.conversation_uuid;
                 }
 
                 thinking.remove();
@@ -790,9 +799,9 @@
         }
 
         async function loadHistory() {
-            const uuid = store.get();
+            const uuid = activeUuid;
             if (!uuid) return;
-            if (!UUID_RE.test(uuid)) { store.clear(); return; }
+            if (!UUID_RE.test(uuid)) { activeUuid = null; return; }
 
             const gen = generation;
             pending = true;
@@ -806,7 +815,7 @@
                 loading.remove();
 
                 if (res.status === 404) {
-                    store.clear();
+                    activeUuid = null;
                     setChatView(false);
                     return;
                 }
@@ -843,7 +852,17 @@
         function newChat() {
             generation++;
             if (controller) { controller.abort(); controller = null; }
-            store.clear();
+            activeUuid = null;
+            forceNewChat = true;
+            fetch(NEW_CHAT_URL, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    ...(CSRF_TOKEN ? { 'X-CSRF-TOKEN': CSRF_TOKEN } : {}),
+                },
+            }).catch(() => {});
             pending = false;
             setInput('');
             setChatView(false);
